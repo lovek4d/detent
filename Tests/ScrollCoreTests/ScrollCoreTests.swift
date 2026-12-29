@@ -214,7 +214,11 @@ final class RecordingTests: XCTestCase {
             receivedNanos: 123_456_789_012_345, eventTime: 42, senderID: .max, sourcePID: 0,
             isContinuous: false, lineDelta: [1, 0], fixedDelta: [0.1, 0], pointDelta: [1, 0],
             hidDelta: nil, scrollPhase: 0, momentumPhase: 0)
-        let lines = [RecordingLine(device: device), RecordingLine(event: event)]
+        let lines = [
+            RecordingLine(device: device),
+            RecordingLine(app: AppRecord(pid: 9, name: "Scroller")),
+            RecordingLine(event: event),
+        ]
         let data = try lines.reduce(Data()) { try $0 + Recording.encode($1) }
         XCTAssertEqual(try Recording.decode(data), lines)
     }

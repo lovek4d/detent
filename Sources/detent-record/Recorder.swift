@@ -10,7 +10,9 @@ final class Recorder {
     private let handle: FileHandle
     private var tap: CFMachPort?
     private var devices: [UInt64: DeviceRecord] = [:]
+    private var apps: [Int64: AppRecord] = [:]
     private var eventCount = 0
+    private var appEventCount = 0
     private var timesDisabled = 0
     private var failure: Error?
 
@@ -57,6 +59,9 @@ final class Recorder {
         for device in devices.values {
             print("  \(device.product ?? "unnamed"), \(device.scrollAccelerationType ?? "no scroll acceleration type")")
         }
+        if appEventCount > 0 {
+            print("\(appEventCount) of the events came from an app, not from the mouse itself")
+        }
         if timesDisabled > 0 {
             print("macOS switched the tap off \(timesDisabled) times, so some events may be missing")
         }
@@ -78,11 +83,25 @@ final class Recorder {
             write(RecordingLine(device: device))
         }
 
+        let sourcePID = event.getIntegerValueField(.eventSourceUnixProcessID)
+        if sourcePID != 0 {
+            appEventCount += 1
+            if apps[sourcePID] == nil {
+                let app = AppRecord(pid: sourcePID, name: executableName(sourcePID))
+                apps[sourcePID] = app
+                write(RecordingLine(app: app))
+                print("""
+                    Warning: \(app.name ?? "process \(sourcePID)") is making scroll events, so this is not \
+                    raw mouse input. Quit it and record again.
+                    """)
+            }
+        }
+
         write(RecordingLine(event: EventRecord(
             receivedNanos: received,
             eventTime: event.timestamp,
             senderID: hid?.senderID,
-            sourcePID: event.getIntegerValueField(.eventSourceUnixProcessID),
+            sourcePID: sourcePID,
             isContinuous: event.getIntegerValueField(.scrollWheelEventIsContinuous) != 0,
             lineDelta: [
                 event.getIntegerValueField(.scrollWheelEventDeltaAxis1),
@@ -102,6 +121,12 @@ final class Recorder {
             momentumPhase: event.getIntegerValueField(.scrollWheelEventMomentumPhase)
         )))
         eventCount += 1
+    }
+
+    private func executableName(_ pid: Int64) -> String? {
+        var path = [CChar](repeating: 0, count: 4 * Int(MAXPATHLEN))
+        guard proc_pidpath(pid_t(pid), &path, UInt32(path.count)) > 0 else { return nil }
+        return URL(fileURLWithPath: String(cString: path)).lastPathComponent
     }
 
     private func write(_ line: RecordingLine) {

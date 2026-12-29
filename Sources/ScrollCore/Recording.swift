@@ -1,15 +1,20 @@
 import Foundation
 
-/// A recording is JSON Lines: one session line, then each device once, before its first
-/// event, and each event as it arrived.
+/// A recording is JSON Lines: one session line, then each device or app once, before its
+/// first event, and each event as it arrived.
 public struct RecordingLine: Codable, Sendable, Equatable {
     public var session: SessionRecord?
     public var device: DeviceRecord?
+    public var app: AppRecord?
     public var event: EventRecord?
 
-    public init(session: SessionRecord? = nil, device: DeviceRecord? = nil, event: EventRecord? = nil) {
+    public init(
+        session: SessionRecord? = nil, device: DeviceRecord? = nil,
+        app: AppRecord? = nil, event: EventRecord? = nil
+    ) {
         self.session = session
         self.device = device
+        self.app = app
         self.event = event
     }
 }
@@ -50,6 +55,18 @@ public struct DeviceRecord: Codable, Sendable, Equatable {
     public var parentClass: String?
 
     public init(senderID: UInt64) { self.senderID = senderID }
+}
+
+/// An app that made scroll events of its own.
+public struct AppRecord: Codable, Sendable, Equatable {
+    public var pid: Int64
+    /// Its executable's name, without the path, which can hold a user name.
+    public var name: String?
+
+    public init(pid: Int64, name: String?) {
+        self.pid = pid
+        self.name = name
+    }
 }
 
 /// Every axis pair is vertical (axis 1), then horizontal (axis 2).

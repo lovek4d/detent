@@ -18,6 +18,27 @@ jobs:
       - run: swift test
       # The private HID functions still exist on this macOS.
       - run: swift run detent-record --check
+      # The recorder logs a scroll event and names the app that made it.
+      - name: Record a posted event
+        run: |
+          .build/debug/detent-record ci --out "$RUNNER_TEMP/rec" &
+          recorder=$!
+          sleep 3
+          cat > "$RUNNER_TEMP/post.swift" <<'EOF'
+          import CoreGraphics
+          import Foundation
+          CGEvent(scrollWheelEvent2Source: nil, units: .line, wheelCount: 1, wheel1: 3, wheel2: 0, wheel3: 0)!
+              .post(tap: .cghidEventTap)
+          usleep(500_000)
+          EOF
+          swiftc "$RUNNER_TEMP/post.swift" -o "$RUNNER_TEMP/scroll-poster"
+          "$RUNNER_TEMP/scroll-poster"
+          sleep 1
+          kill -INT "$recorder"
+          wait "$recorder"
+          cat "$RUNNER_TEMP"/rec/*.jsonl
+          grep -q '"name":"scroll-poster"' "$RUNNER_TEMP"/rec/*.jsonl
+          grep -q '"lineDelta":\[3,0\]' "$RUNNER_TEMP"/rec/*.jsonl
 
   # The curve and spring stay free of macOS frameworks.
   linux:

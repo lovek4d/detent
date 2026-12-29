@@ -4,7 +4,7 @@ import ScrollCore
 let usage = """
     usage: detent-replay <recording.jsonl> [options]
 
-    Runs each device's vertical ticks through the curve and spring, and prints how the page
+    Runs each device's or app's vertical ticks through the curve and spring, and prints how the page
     would move. Without --power it compares the plain and the squared curve.
 
       --tau0 <ms>      smoothing time for a single tick (50)
@@ -65,6 +65,7 @@ do {
 }
 
 let devices = Dictionary(lines.compactMap(\.device).map { ($0.senderID, $0) }, uniquingKeysWith: { $1 })
+let apps = Dictionary(lines.compactMap(\.app).map { ($0.pid, $0) }, uniquingKeysWith: { $1 })
 let events = lines.compactMap(\.event).filter { $0.pointDelta[0] != 0 }
 var csv = "device,power,time,position,target,pixels,tau,ticks_per_second\n"
 
@@ -73,8 +74,12 @@ func column(_ value: Double, _ digits: Int = 1) -> String {
     return String(repeating: " ", count: max(0, 11 - text.count)) + text
 }
 
-for (sender, events) in Dictionary(grouping: events, by: \.senderID).sorted(by: { $0.value.count > $1.value.count }) {
-    let name = sender.map { devices[$0]?.product ?? "device \($0)" } ?? "events with no device"
+func source(of event: EventRecord) -> String {
+    if let sender = event.senderID { return devices[sender]?.product ?? "device \(sender)" }
+    return apps[event.sourcePID]?.name ?? "process \(event.sourcePID)"
+}
+
+for (name, events) in Dictionary(grouping: events, by: source).sorted(by: { $0.value.count > $1.value.count }) {
     // Arrival time, until recordings show which unit the event's own timestamp is in.
     let ticks = events.map { Tick(time: Double($0.receivedNanos) / 1e9, delta: $0.pointDelta[0]) }
     let continuous = events.filter(\.isContinuous).count

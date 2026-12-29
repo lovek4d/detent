@@ -35,6 +35,10 @@ public struct ResponseCurve: Sendable, Equatable {
 /// Estimates ticks per second. It averages intervals, not rates, so events that arrive
 /// in bunches, as over Bluetooth, don't read as a burst of speed.
 public struct TickRate: Sendable, Equatable {
+    /// Ticks closer than this, in seconds, reached us together, as when a late Bluetooth
+    /// report arrives with the next one. The gap says nothing about the wheel.
+    static let shortestInterval = 0.001
+
     private var lastTick: Double?
     private var smoothedInterval: Double?
 
@@ -44,10 +48,14 @@ public struct TickRate: Sendable, Equatable {
     public var ticksPerSecond: Double { smoothedInterval.map { 1 / $0 } ?? 0 }
 
     public mutating func tick(at time: Double, weight: Double) {
-        defer { lastTick = max(time, lastTick ?? time) }
-        // Two ticks with one timestamp have no interval to measure.
-        guard let lastTick, time > lastTick else { return }
-        let interval = time - lastTick
+        guard let last = lastTick else {
+            lastTick = time
+            return
+        }
+        // `lastTick` stays at the first of a bunch, so a real stream this fast still measures.
+        let interval = time - last
+        guard interval >= Self.shortestInterval else { return }
+        lastTick = time
         smoothedInterval = smoothedInterval.map { $0 + weight * (interval - $0) } ?? interval
     }
 

@@ -65,6 +65,23 @@ final class TickRateTests: XCTestCase {
         XCTAssertEqual(rate.ticksPerSecond, 40, accuracy: 1e-6)
     }
 
+    /// From Love's recording of a Logitech wheel through Options+: 0.1 ms apart, in a slow scroll.
+    func testTicksThatArriveTogetherAreNotABurst() {
+        var rate = TickRate()
+        var time = 0.0
+        for interval in [0, 0.0205, 0.0302, 0.0001, 0.0297, 0.0225] {
+            time += interval
+            rate.tick(at: time, weight: 0.5)
+            XCTAssertLessThan(rate.ticksPerSecond, 50)
+        }
+    }
+
+    func testAStreamFasterThanTheShortestIntervalStillReadsAsFast() {
+        var rate = TickRate()
+        for tick in evenTicks(rate: 4000, count: 100) { rate.tick(at: tick.time, weight: 0.5) }
+        XCTAssertGreaterThan(rate.ticksPerSecond, 700)
+    }
+
     func testTicksAtOneTimeKeepTheRateFinite() {
         var rate = TickRate()
         for time in [1.0, 1.0, 1.1, 1.1, 1.05] { rate.tick(at: time, weight: 0.5) }
